@@ -1,0 +1,27 @@
+{
+  "name": "racers-edge-telegram-stylist",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --use-system-ca ./node_modules/tsx/dist/cli.mjs watch src/index.ts",
+    "start": "node --use-system-ca ./node_modules/tsx/dist/cli.mjs src/index.ts",
+    "diagnose:image": "node --use-system-ca ./node_modules/tsx/dist/cli.mjs scripts/diagnose-image.ts",
+    "diagnose:tls": "node --use-system-ca scripts/inspect-tls.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/**/*.test.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.2.0",
+    "dotenv": "^17.2.1",
+    "grammy": "^1.38.2",
+    "openai": "^5.12.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.2.1",
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.2"
+  }
+}
