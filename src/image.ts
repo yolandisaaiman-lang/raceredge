@@ -1,6 +1,6 @@
 import OpenAI, { toFile } from "openai";
 import { config } from "./config.js";
-import type { CatalogProduct } from "./types.js";
+import type { CatalogProduct, SunglassesProduct } from "./types.js";
 
 export function detectImageMime(bytes: Buffer, header?: string | null) {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
@@ -19,7 +19,7 @@ const fetchBytes = async (url: string) => {
   return { bytes, type: detectImageMime(bytes, response.headers.get("content-type")) };
 };
 
-export async function productImageUrl(product: CatalogProduct) {
+export async function productImageUrl(product: { url: string }) {
   const response = await fetch(product.url);
   if (!response.ok) throw new Error(`Catalogue product unavailable (${response.status})`);
   const html = await response.text();
@@ -63,4 +63,30 @@ export function safePreviewError(error: unknown) {
   if (code === "unsupported_file_mimetype" || /unsupported.*image type|mimetype/i.test(message)) return "One of the downloaded files was not a valid JPEG, PNG or WebP image. Please upload the car again as a normal JPEG photo.";
   if (/download failed|catalogue product unavailable|metadata was not found/i.test(message)) return "The selected wheel image could not be loaded from the catalogue. Try again or choose another style.";
   return `The preview service returned ${code}. Check the bot terminal for the matching request details.`;
+}
+
+export async function virtualSunglassesFit(openai: OpenAI, faceUrl: string, product: SunglassesProduct) {
+  const face = await fetchBytes(faceUrl);
+  let glasses: Awaited<ReturnType<typeof fetchBytes>> | undefined;
+  try {
+    glasses = await productImageUrl(product).then(fetchBytes);
+  } catch (error) {
+    console.warn("Sunglasses reference download failed; using catalogue description", error instanceof Error ? error.message : "Unknown error");
+  }
+
+  const images = [await toFile(face.bytes, "customer-face.jpg", { type: face.type })];
+  if (glasses) images.push(await toFile(glasses.bytes, "catalogue-sunglasses.jpg", { type: glasses.type }));
+
+  const result = await openai.images.edit({
+    model: config.OPENAI_IMAGE_MODEL,
+    image: images,
+    prompt: `Create a realistic optometry virtual try-on preview. The FIRST reference is the customer's face; preserve the same person, face shape, skin tone, hair, expression, pose, lighting and background. ${glasses ? `The SECOND reference is ${product.name}; reproduce that sunglass frame shape, ${product.frameColor} frame colour and ${product.lensColor} lens colour.` : `Fit ${product.name}, a ${product.frameStyle} sunglass in ${product.frameColor} with ${product.lensColor} lenses. Style notes: ${product.salesAngle}`} Place the sunglasses naturally on the bridge of the nose and ears, with correct scale, perspective, shadows and lens reflections. Keep eyes partially visible only if the lens colour would allow it. Do not change the person's facial features, clothing or background. No text or watermark. This is a style preview for an optometry demo, not a clinical fitting or prescription recommendation.`,
+    quality: "medium",
+    size: "1024x1536",
+    output_format: "jpeg"
+  });
+
+  const base64 = result.data?.[0]?.b64_json;
+  if (!base64) throw new Error("OpenAI returned no rendered image");
+  return Buffer.from(base64, "base64");
 }
